@@ -4,6 +4,8 @@ import '../services/habit_storage.dart';
 import '../widgets/habit_card.dart';
 import '../widgets/date_strip.dart';
 import 'add_habit_screen.dart';
+import 'add_measurable_habit_screen.dart';
+import '../widgets/habit_type_sheet.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
@@ -105,6 +107,81 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _addHabit() async {
+    final type = await showHabitTypeSheet(context);
+    if (type == null || !mounted) return;
+    if (type == HabitType.measurable) {
+      await _addMeasurableHabit();
+    } else {
+      await _addYesNoHabits();
+    }
+  }
+
+  Future<void> _addMeasurableHabit() async {
+    final draft = await Navigator.push<MeasurableHabitDraft>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddMeasurableHabitScreen(
+          existingNames: _habits.map((h) => h.name).toList(),
+        ),
+      ),
+    );
+    if (draft == null) return;
+    setState(() {
+      _habits.add(Habit(
+        id: '${DateTime.now().millisecondsSinceEpoch}-${_habits.length}',
+        name: capitalizeFirst(draft.name),
+        type: HabitType.measurable,
+        target: draft.target,
+        unit: draft.unit,
+      ));
+    });
+    await HabitStorage.saveHabits(_habits);
+  }
+
+  Future<void> _logValueForSelectedDate(Habit habit) async {
+    if (_isFutureSelected) return;
+    final dateStr = _formatDate(_selectedDate);
+    final current = habit.valueOn(dateStr);
+    final controller = TextEditingController(
+      text: current > 0 ? formatAmount(current) : '',
+    );
+    final unitLabel = habit.unit.isEmpty ? '' : ' ${habit.unit}';
+
+    final result = await showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(habit.name),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            hintText: '0',
+            suffixText: habit.unit.isEmpty ? null : habit.unit,
+            helperText: 'Target: ${formatAmount(habit.target)}$unitLabel',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(
+              context,
+              double.tryParse(controller.text.trim()) ?? 0,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    setState(() => habit.setValue(dateStr, result < 0 ? 0 : result));
+    await HabitStorage.saveHabits(_habits);
+  }
+
+  Future<void> _addYesNoHabits() async {
     final names = await Navigator.push<List<String>>(
       context,
       MaterialPageRoute(
@@ -117,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     setState(() {
       for (final name in names) {
-        final trimmed = name.trim();
+        final trimmed = capitalizeFirst(name);
         if (trimmed.isEmpty) continue;
         // Guard against duplicates one more time here, in case the same
         // name somehow made it through twice from the picker screen.
@@ -157,6 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           content: TextField(
             controller: controller,
             autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(errorText: errorText),
             onChanged: (_) {
               if (errorText != null) setDialogState(() => errorText = null);
@@ -187,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (newName != null && newName.trim().isNotEmpty) {
-      setState(() => habit.name = newName.trim());
+      setState(() => habit.name = capitalizeFirst(newName));
       await HabitStorage.saveHabits(_habits);
     }
   }
@@ -253,13 +331,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           itemCount: _habits.length,
                           itemBuilder: (context, index) {
                             final habit = _habits[index];
-                            final done = habit.completedDates
-                                .contains(_formatDate(_selectedDate));
+                            final dateStr = _formatDate(_selectedDate);
+                            final done = habit.completedDates.contains(dateStr);
                             return HabitCard(
                               habit: habit,
                               done: done,
+                              value: habit.valueOn(dateStr),
                               enabled: !_isFutureSelected,
-                              onToggle: () => _toggleForSelectedDate(habit),
+                              onToggle: habit.isMeasurable
+                                  ? () => _logValueForSelectedDate(habit)
+                                  : () => _toggleForSelectedDate(habit),
                               onDelete: () => _deleteHabit(habit),
                               onEdit: () => _editHabit(habit),
                             );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/habit.dart' show capitalizeFirst;
 
 class _HabitTemplate {
   final String emoji;
@@ -163,6 +164,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                 TextField(
                   controller: controller,
                   autofocus: true,
+                  textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(
                     hintText: 'e.g. Practice guitar',
                     filled: true,
@@ -186,7 +188,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     ),
                   ),
                   onPressed: () {
-                    final trimmed = controller.text.trim();
+                    final trimmed = capitalizeFirst(controller.text);
                     if (trimmed.isEmpty) {
                       setSheetState(() => errorText = 'Please enter a habit name');
                       return;

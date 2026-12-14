@@ -55,6 +55,8 @@ Color _colorFor(Habit habit) {
 class HabitCard extends StatelessWidget {
   final Habit habit;
   final bool done;
+  // Amount logged on the shown day; only used by measurable habits.
+  final double value;
   final bool enabled;
   final VoidCallback onToggle;
   final VoidCallback onDelete;
@@ -64,6 +66,7 @@ class HabitCard extends StatelessWidget {
     super.key,
     required this.habit,
     required this.done,
+    this.value = 0,
     this.enabled = true,
     required this.onToggle,
     required this.onDelete,
@@ -134,6 +137,18 @@ class HabitCard extends StatelessWidget {
                     decoration: done ? TextDecoration.lineThrough : null,
                   ),
                 ),
+                if (habit.isMeasurable) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${formatAmount(value)} / ${formatAmount(habit.target)}'
+                    '${habit.unit.isEmpty ? '' : ' ${habit.unit}'}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.black.withOpacity(0.75),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -163,6 +178,16 @@ class HabitCard extends StatelessWidget {
               PopupMenuItem(value: 'delete', child: Text('Delete')),
             ],
           ),
+          if (habit.isMeasurable)
+            _MeasureButton(
+              progress: habit.target <= 0
+                  ? 0
+                  : (value / habit.target).clamp(0.0, 1.0).toDouble(),
+              done: done,
+              enabled: enabled,
+              onTap: onToggle,
+            )
+          else
           GestureDetector(
             onTap: enabled ? onToggle : null,
             child: Container(
@@ -186,6 +211,67 @@ class HabitCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+// Right-hand button for measurable habits: a ring that fills toward the
+// daily target, and turns into the same dark check as Yes/No habits once
+// the target is reached. Tapping it opens the "log amount" dialog.
+class _MeasureButton extends StatelessWidget {
+  final double progress;
+  final bool done;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _MeasureButton({
+    required this.progress,
+    required this.done,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: SizedBox(
+        width: 40,
+        height: 40,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? Colors.black87 : Colors.white.withOpacity(0.8),
+                border: Border.all(
+                  color: enabled ? Colors.black26 : Colors.black12,
+                ),
+              ),
+            ),
+            if (!done && progress > 0)
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 3,
+                  color: Colors.black87,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+            Icon(
+              done ? Icons.check : Icons.add,
+              size: 20,
+              color: done
+                  ? Colors.white
+                  : (enabled ? Colors.black54 : Colors.black26),
+            ),
+          ],
+        ),
       ),
     );
   }
