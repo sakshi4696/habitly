@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'ads/ad_service.dart';
 import 'screens/home_shell.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const HabitTrackerApp());
+  // Not awaited: the app opens straight away and ads switch on once the
+  // SDK (and, in the EU/UK, the consent form) is done.
+  AdService.init();
 }
 
 // The app's coral/pink accent — this one color drives buttons, the

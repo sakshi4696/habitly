@@ -9,6 +9,8 @@ import '../widgets/habit_type_sheet.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
+import '../ads/ad_service.dart';
+import '../widgets/banner_ad_bar.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -25,17 +27,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // its tick boxes were locked until the user picked a date in the strip.
   DateTime _today = _dateOnly(DateTime.now());
   late DateTime _selectedDate = _today;
+  bool _showAdPrivacy = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadHabits();
+    AdService.ready.addListener(_checkAdPrivacy);
+    _checkAdPrivacy();
+  }
+
+  // EU/UK users must be able to change their ad consent later, so a
+  // privacy button appears in the app bar only where Google says it's needed.
+  Future<void> _checkAdPrivacy() async {
+    final required = await AdService.privacyOptionsRequired();
+    if (mounted && required != _showAdPrivacy) {
+      setState(() => _showAdPrivacy = required);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AdService.ready.removeListener(_checkAdPrivacy);
     super.dispose();
   }
 
@@ -109,11 +124,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _addHabit() async {
     final type = await showHabitTypeSheet(context);
     if (type == null || !mounted) return;
+    final countBefore = _habits.length;
     if (type == HabitType.measurable) {
       await _addMeasurableHabit();
     } else {
       await _addYesNoHabits();
     }
+    // Finishing "add a habit" is a natural break. Never shown while ticking
+    // habits off; AdService also keeps a long cooldown between ads.
+    if (_habits.length > countBefore) AdService.maybeShowInterstitial();
   }
 
   Future<void> _addMeasurableHabit() async {
@@ -287,6 +306,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         title: const Text('Habit Tracker'),
         actions: [
+          if (_showAdPrivacy)
+            IconButton(
+              icon: const Icon(Icons.privacy_tip_outlined),
+              tooltip: 'Ad privacy settings',
+              onPressed: AdService.showPrivacyOptions,
+            ),
           IconButton(
             icon: const Icon(Icons.star_rate_rounded),
             tooltip: 'Rate Habitly',
@@ -353,6 +378,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onPressed: _addHabit,
         child: const Icon(Icons.add),
       ),
+      // Banner sits just above the Habits/Stats/Progress bar. It collapses
+      // to nothing when no ad is loaded (web, offline, tests).
+      bottomNavigationBar: const BannerAdBar(),
     );
   }
 }

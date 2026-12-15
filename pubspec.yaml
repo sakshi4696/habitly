@@ -12,6 +12,7 @@ dependencies:
   shared_preferences: ^2.2.2
   in_app_review: ^2.0.9
   url_launcher: ^6.2.5
+  google_mobile_ads: ^9.3.0
 
 dev_dependencies:
   flutter_test:
